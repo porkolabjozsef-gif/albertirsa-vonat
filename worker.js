@@ -121,19 +121,33 @@ async function board(st, ctx, want = 8) {
     for (let i = 0; i < cands.length && out.length < want; i += 6) {
       const batch = cands.slice(i, i + 6);
       const dets = await Promise.all(batch.map(x => trainStops(x, day, ctx)));
+      // a midnight-crossing train: the run listed at this station may have started the day before
+      const fixed = await Promise.all(batch.map(async (x, j) => {
+        if (!dets[j]) return null;
+        const S0 = stopsOf(dets[j]), o0 = S0[st], want0 = t(x.start) ?? t(x.arrive);
+        const ok = o0 && want0 && Math.abs(((o0.ss ?? o0.sa) || 0) - want0) < 120000;
+        if (ok || !want0) return null;
+        const prev = bpDay(Date.parse(day + 'T12:00:00+01:00') - 86400000);
+        const d2 = await trainStops(x, prev, ctx);
+        if (!d2) return null;
+        const S2 = stopsOf(d2), o2 = S2[st];
+        return o2 && Math.abs(((o2.ss ?? o2.sa) || 0) - want0) < 120000 ? S2 : null;
+      }));
       batch.forEach((x, j) => {
         if (out.length >= want || !dets[j]) return;
-        const S = stopsOf(dets[j]);
+        let S = stopsOf(dets[j]);
+        if (fixed[j]) S = fixed[j];
         const o = S[st], a = S.al;
         if (!o || !a) return;
         if (st === 'al') { if (!BP.some(k => S[k] && S[k].i > a.i)) return; }
         else if (!(a.i > o.i)) return;
         const kindN = (x.kind && (x.kind.name || x.kind.sortName)) || '';
+        if (o.es == null && x.actualOrEstimatedStart) o.es = t(x.actualOrEstimatedStart);
         const dep = cell(o, 'dep');
         out.push({
           num: trainNum(x), kind: kindN, name: x.name || null, day,
-          cancelled: !!(x.havarianInfok && (x.havarianInfok.cancelled || x.havarianInfok.isCancelled)),
-          info: (x.havarianInfok && (x.havarianInfok.aktualisKeses || x.havarianInfok.uzletiInfo || x.havarianInfok.text)) || null,
+          cancelled: !!(x.havarianInfok && (x.havarianInfok.cancelled || x.havarianInfok.isCancelled || /elmarad|nem közlekedik/i.test((x.havarianInfok.havariaInfo || '') + (x.havarianInfok.uzletiInfo || '')))),
+          info: (x.havarianInfok && (x.havarianInfok.havariaInfo || x.havarianInfok.uzletiInfo || x.havarianInfok.kesesiOk || x.havarianInfok.kesesInfo)) || null,
           track: o.track, depMs: dep.ms,
           t: { al: cell(a, st === 'al' ? 'dep' : 'arr'), kk: cell(S.kk, st === 'al' ? 'arr' : 'dep'), zu: cell(S.zu, st === 'al' ? 'arr' : 'dep'), ny: cell(S.ny, st === 'al' ? 'arr' : 'dep'), sio: cell(S.sio, st === 'al' ? 'arr' : 'dep'), kel: cell(S.kel, 'arr') }
         });
