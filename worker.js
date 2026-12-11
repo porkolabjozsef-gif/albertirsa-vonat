@@ -116,8 +116,15 @@ async function board(st, ctx, want = 8) {
       const a = await stationDeps(C.al, day, ctx);
       const set = new Set([...a.dep, ...a.arr].map(trainNum));
       cands = cands.filter(x => set.has(trainNum(x)));
+    } else {
+      // Budapest-bound = the same train reaches Kőbánya-Kispest within 3 hours after leaving Albertirsa
+      const k = await stationDeps(C.kk, day, ctx);
+      const kkTimes = {};
+      for (const y of [...k.arr, ...k.dep]) { const ms = t(y.arrive) ?? t(y.start); if (ms) (kkTimes[trainNum(y)] ||= []).push(ms); }
+      cands = cands.filter(x => { const ms = t(x.start); return (kkTimes[trainNum(x)] || []).some(v => v > ms && v - ms < 3 * 3600000); });
     }
     cands.sort((x, y) => (t(x.start) || 0) - (t(y.start) || 0));
+    cands = cands.slice(0, want + 3);
     for (let i = 0; i < cands.length && out.length < want; i += 6) {
       const batch = cands.slice(i, i + 6);
       const dets = await Promise.all(batch.map(x => trainStops(x, day, ctx)));
