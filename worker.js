@@ -6,17 +6,19 @@ const BP = ['kk', 'zu', 'ny'];
 const norm = s => (s || '').toLowerCase().replace(/[\s\-–.]/g, '');
 const NK = Object.fromEntries(Object.entries(NAMES).map(([k, v]) => [norm(v), k]));
 
+const MEM = new Map();
+let BUDGET = 40;
 async function post(path, body, ttl, ctx) {
-  const ck = new Request('https://cache.local/' + path + '?' + encodeURIComponent(JSON.stringify(body || {})));
-  const cache = caches.default;
-  const hit = await cache.match(ck);
-  if (hit) return hit.json();
-  const r = await fetch(API + '/' + path, { method: 'POST', headers: HDR, body: body ? JSON.stringify(body) : undefined });
+  const key = path + '|' + JSON.stringify(body || {});
+  const hit = MEM.get(key);
+  if (hit && hit.exp > Date.now()) return hit.v;
+  if (BUDGET-- <= 0) throw new Error('budget');
+  const r = await fetch(API + '/' + path, { method: 'POST', headers: HDR, body: JSON.stringify(body || {}) });
   if (!r.ok) throw new Error(path + ' HTTP ' + r.status);
-  const txt = await r.text();
-  const res = new Response(txt, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + ttl } });
-  ctx.waitUntil(cache.put(ck, res));
-  return JSON.parse(txt);
+  const v = await r.json();
+  MEM.set(key, { v, exp: Date.now() + ttl * 1000 });
+  if (MEM.size > 400) for (const [k, e] of MEM) { if (e.exp < Date.now() || MEM.size > 300) MEM.delete(k); }
+  return v;
 }
 
 const bpFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Budapest', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -103,6 +105,8 @@ const cell = (st, kind) => {
 };
 
 async function board(st, ctx, want = 8) {
+  BUDGET = 40;
+  BUDGET = 40;
   if (!['al', 'ny', 'zu', 'kk'].includes(st)) throw new Error('bad station');
   const C = await codes(ctx);
   const now = Date.now();
@@ -166,6 +170,7 @@ async function board(st, ctx, want = 8) {
 }
 
 async function debug(ctx) {
+  BUDGET = 40;
   const rep = { stationList: [] };
   for (const b of SL_BODIES) {
     try { const r = await rawPost('OfferRequestApi/GetStationList', b); rep.stationList.push({ body: b, status: r.status, head: r.txt.slice(0, 300) }); }
