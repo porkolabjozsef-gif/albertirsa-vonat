@@ -42,6 +42,7 @@ async function stationCode(ctx) {
 }
 function trainNum(x) { const m = String(x.code || '').match(/(\d+)$/); return m ? m[1] : String(x.code || ''); }
 const nm = s => (s && (s.name || s)) || null;
+const KS = { 'személyvonat': 'Sz', 'gyorsvonat': 'Gy', 'sebesvonat': 'S', 'interrégió': 'IR', 'intercity': 'IC', 'eurocity': 'EC', 'railjet': 'RJ', 'railjet xpress': 'RJX', 'euronight': 'EN', 'expresszvonat': 'Ex', 'vonatpótló autóbusz': 'Pót' };
 function row(x, day) {
   const s = t(x.start), e = t(x.actualOrEstimatedStart) || s;
   const vj = x.viszonylatiJel || x.viszonylatiJelek || null;
@@ -49,8 +50,8 @@ function row(x, day) {
   const txt = [h.havariaInfo, h.uzletiInfo, h.kesesiOk].filter(Boolean).join(' · ');
   return {
     num: trainNum(x), name: x.name || null, day,
-    kind: (x.kind && (x.kind.name || x.kind.sortName)) || '', kindShort: (x.kind && x.kind.sortName) || '',
-    jel: vj ? { jel: vj.jel || vj.sign || null, bg: vj.hatterSzin || vj.backgroundColor || null, fg: vj.betuSzin || vj.fontColor || null } : null,
+    kind: (x.kind && (x.kind.name || x.kind.sortName)) || '', kindShort: (x.kind && x.kind.sortName) || KS[((x.kind && x.kind.name) || '').toLowerCase()] || '',
+    jel: vj ? { jel: vj.jel || vj.sign || null, bg: vj.hatterSzinKod || vj.hatterSzin || null, fg: vj.fontSzinKod || vj.betuSzin || null } : null,
     dest: nm(x.endStation), from: nm(x.startStation),
     s: hhmm(s), e: hhmm(e), d: s && e ? Math.round((e - s) / 60000) : 0, depMs: e || s,
     track: x.startTrack || x.endTrack || x.track || null,
