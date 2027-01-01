@@ -96,6 +96,8 @@ button,input,select{font:inherit;color:inherit}
 .tl details{font-size:13.5px;color:var(--mut);margin-top:3px}.tl summary{cursor:pointer}.tl ol{margin:4px 0 0;padding-left:22px}
 .alts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.alts .now{color:var(--ink);border-color:var(--line);font-size:14px}
 .gmap{display:block;padding:10px 12px;border-radius:12px;border:1px dashed var(--line);color:var(--ink);text-decoration:none;font-size:15px}.gmap.hi{border:1px solid var(--acc);background:light-dark(#fff4e5,#2a1f0c);font-weight:700}
+.ends{grid-column:1/-1;font-size:13.5px;color:var(--mut)}.ends b{color:var(--ink);font-weight:500}
+.tsub{margin-left:6px!important}
 .foot{margin-top:22px;font-size:12.5px;color:var(--mut);line-height:1.5}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#16202a;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:50}
 .toast.on{opacity:1}
@@ -106,8 +108,8 @@ button,input,select{font:inherit;color:inherit}
 <section class="top" aria-label="Keresés">
  <h1>🚆 Menetrendtervező <small>Tervezz ajtótól ajtóig!</small></h1>
  <div class="near" id="near" role="group" aria-label="Közeli állomások"></div>
- <div class="fld"><label for="fromI">Honnan</label><input id="fromI" autocomplete="off" placeholder="Indulási állomás"><div class="sug" id="fromS"></div></div>
- <div class="fld to"><label for="toI">Hová</label><input id="toI" autocomplete="off" placeholder="Célállomás"><div class="sug" id="toS"></div>
+ <div class="fld"><label for="fromI">Honnan</label><input id="fromI" autocomplete="off" placeholder="Település vagy megálló"><div class="sug" id="fromS"></div></div>
+ <div class="fld to"><label for="toI">Hová</label><input id="toI" autocomplete="off" placeholder="Település vagy megálló"><div class="sug" id="toS"></div>
   <button class="swap" id="swap" aria-label="Irány felcserélése">⇅</button></div>
  <div class="when">
   <div class="seg" role="group" aria-label="Időpont típusa"><button id="mDep" aria-pressed="true">Indulás</button><button id="mArr" aria-pressed="false">Érkezés</button></div>
@@ -125,9 +127,25 @@ let ST=[];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
-const stReady=fetch('/st.json?v=2').then(r=>r.json()).then(a=>{ST=a.map(s=>({n:s[0],c:String(s[1]).padStart(9,'0'),t:s[2],lat:s[3],lon:s[4],k:norm(s[0])}))}).catch(()=>toast('Az állomáslista nem töltődött be'));
+const stReady=fetch('/st.json?v=2').then(r=>r.json()).then(a=>{ST=a.map(s=>({n:s[0],c:String(s[1]).padStart(9,'0'),t:s[2],lat:s[3],lon:s[4],k:norm(s[0])}));buildTowns()}).catch(()=>toast('Az állomáslista nem töltődött be'));
 const HUB=/auto?busz allomas|autobusz varoterem|vasutallomas|kozpont|posta|varoshaza|fo ter/;
-const ico=s=>s.t?'🚌':'🚆';
+const ico=s=>s.town?'🏘':s.t?'🚌':'🚆';
+// ---- települések: vasútállomás + fő buszmegálló együtt ----
+let TOWNS=[];const TMAP=new Map();
+const BUSPRI=[/Népliget/,/autóbusz-állomás$/,/autóbusz-váróterem/,/autóbusz-forduló/,/, vasútállomás$/,/központ/,/posta/,/(községháza|polgármesteri hivatal|városháza|tanácsháza|önkormányzat)/,/templom/,/iskola/];
+function buildTowns(){const get=n=>{let T=TMAP.get(n);if(!T){T={n,town:1,bus:[],rail:[]};TMAP.set(n,T)}return T};
+ for(const s of ST)if(s.t){const i=s.n.indexOf(', ');if(i>0){const T=get(s.n.slice(0,i));T.bus.push(s);s.tw=T}}
+ for(const s of ST)if(!s.t){const al=/ \(összes állomás\)$/.test(s.n);let b=s.n.replace(' (összes állomás)','').split(', ')[0];
+  const tn=TMAP.has(b)?b:TMAP.has(b.split('-')[0])?b.split('-')[0]:b;const T=get(tn);if(al)T.alias=s;else T.rail.push(s);s.tw=T}
+ for(const T of TMAP.values()){const rail=T.alias||T.rail.find(r=>r.n===T.n)||null;let bus=null;
+  for(const re of BUSPRI){bus=T.bus.find(b=>re.test(b.n));if(bus)break}
+  if(!bus&&!rail)bus=T.bus[0]||null;const main=rail||T.rail[0];
+  T.cands=[rail||(!bus&&main)||null,bus].filter(Boolean).map(x=>({c:x.c,n:x.n}));
+  const p=rail||main||bus;T.lat=p&&p.lat;T.lon=p&&p.lon;T.k=norm(T.n);T.c=T.cands[0]&&T.cands[0].c;
+  T.sub=[T.rail.length||T.alias?'vasút':'',T.bus.length?'busz':''].filter(Boolean).join(' + ')}
+ TOWNS=[...TMAP.values()].filter(T=>T.cands.length&&T.bus.length)}
+const codesOf=x=>x.town?x.cands:[{c:x.c,n:x.n}];
+const plain=T=>T.town?{n:T.n,town:1,cands:T.cands,lat:T.lat,lon:T.lon,c:T.c}:T;
 const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const fmt=new Intl.DateTimeFormat('hu-HU',{timeZone:'Europe/Budapest',hour:'2-digit',minute:'2-digit'});
 const hm=t=>t?fmt.format(new Date(t)):'';
@@ -140,10 +158,11 @@ async function api(p){const r=await fetch(p);const j=await r.json().catch(()=>({
 // ---------- állomásválasztás ----------
 let FROM=store.get('mt-from',null),TO=store.get('mt-to',null),ARR=false,HERE=null;
 function search(q){const k=norm(q);if(!k)return[];const out=[];
+ for(const s of TOWNS){let sc=-1;if(s.k===k)sc=0;else if(s.k.startsWith(k))sc=1;else if((' '+s.k).includes(' '+k))sc=2;if(sc>=0)out.push([sc,-1,0,s.n.length,s])}
  for(const s of ST){let sc=-1;if(s.k===k)sc=0;else if(s.k.startsWith(k))sc=1;else if((' '+s.k).includes(' '+k))sc=2;else if(s.k.includes(k))sc=3;if(sc>=0)out.push([sc,s.t,s.t&&HUB.test(s.k)?0:1,s.n.length,s])}
  return out.sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2]||a[3]-b[3]).slice(0,10).map(x=>x[4])}
 function bindStation(inp,box,set){let items=[],hl=-1;
- const draw=()=>{box.innerHTML=items.map((s,i)=>'<button type="button" data-i="'+i+'"'+(i===hl?' class="hl"':'')+'>'+ico(s)+' '+esc(s.n)+(HERE&&s.lat?'<small>'+km(HERE.lat,HERE.lon,s.lat,s.lon).toFixed(0)+' km</small>':'')+'</button>').join('');box.classList.toggle('on',items.length>0)};
+ const draw=()=>{box.innerHTML=items.map((s,i)=>'<button type="button" data-i="'+i+'"'+(i===hl?' class="hl"':'')+'>'+ico(s)+' '+esc(s.n)+(s.town?' <small class="tsub">település · '+s.sub+'</small>':'')+(HERE&&s.lat&&!s.town?'<small>'+km(HERE.lat,HERE.lon,s.lat,s.lon).toFixed(0)+' km</small>':'')+'</button>').join('');box.classList.toggle('on',items.length>0)};
  inp.addEventListener('input',()=>{items=search(inp.value);hl=-1;draw()});
  inp.addEventListener('focus',()=>{inp.select();if(inp.value){items=search(inp.value);draw()}});
  inp.addEventListener('keydown',e=>{if(!items.length)return;if(e.key==='ArrowDown'){hl=(hl+1)%items.length;draw();e.preventDefault()}else if(e.key==='ArrowUp'){hl=(hl-1+items.length)%items.length;draw();e.preventDefault()}else if(e.key==='Enter'){pick(items[Math.max(hl,0)]);e.preventDefault()}else if(e.key==='Escape'){items=[];draw()}});
@@ -151,20 +170,21 @@ function bindStation(inp,box,set){let items=[],hl=-1;
  box.addEventListener('mousedown',e=>e.preventDefault());
  box.addEventListener('click',e=>{const b=e.target.closest('button');if(b)pick(items[+b.dataset.i])});
  function pick(s){set(s);inp.value=s.n;items=[];draw();inp.blur()}}
-bindStation($('fromI'),$('fromS'),s=>{FROM=s;store.set('mt-from',s);drawNear()});
-bindStation($('toI'),$('toS'),s=>{TO=s;store.set('mt-to',s)});
+bindStation($('fromI'),$('fromS'),s=>{s=plain(s);FROM=s;store.set('mt-from',s);drawNear()});
+bindStation($('toI'),$('toS'),s=>{s=plain(s);TO=s;store.set('mt-to',s)});
 if(FROM)$('fromI').value=FROM.n;if(TO)$('toI').value=TO.n;
 $('swap').onclick=()=>{[FROM,TO]=[TO,FROM];$('fromI').value=FROM?FROM.n:'';$('toI').value=TO?TO.n:'';store.set('mt-from',FROM);store.set('mt-to',TO);drawNear()};
 let NEAR=[];
 function drawNear(){const b=$('near');
- b.innerHTML=(NEAR.length?'':'<button class="loc" id="locB">📍 Közeli állomások keresése</button>')+NEAR.map((s,i)=>'<button data-i="'+i+'" aria-pressed="'+(FROM&&FROM.c===s.c)+'">'+ico(s)+' '+esc(s.n)+' · '+(s.d<1?Math.round(s.d*1000)+' m':s.d.toFixed(1).replace('.',',')+' km')+'</button>').join('');
+ b.innerHTML=(NEAR.length?'':'<button class="loc" id="locB">📍 Közeli állomások keresése</button>')+NEAR.map((s,i)=>'<button data-i="'+i+'" aria-pressed="'+(!!FROM&&FROM.n===s.n&&!!FROM.town===!!s.town)+'">'+ico(s)+' '+esc(s.n)+(s.town?'':' · '+(s.d<1?Math.round(s.d*1000)+' m':s.d.toFixed(1).replace('.',',')+' km'))+'</button>').join('');
  const l=$('locB');if(l)l.onclick=locate;
  b.querySelectorAll('button[data-i]').forEach(x=>x.onclick=()=>{FROM=NEAR[+x.dataset.i];store.set('mt-from',FROM);$('fromI').value=FROM.n;drawNear()})}
 function locate(cb){if(!navigator.geolocation){toast('A helymeghatározás nem érhető el');return}
  $('near').innerHTML='<button class="loc" disabled>📍 Helymeghatározás…</button>';
  navigator.geolocation.getCurrentPosition(async p=>{HERE={lat:p.coords.latitude,lon:p.coords.longitude};store.set('mt-here',1);await stReady;
   const all=ST.filter(s=>s.lat&&!/összes/.test(s.n)).map(s=>Object.assign({},s,{d:km(HERE.lat,HERE.lon,s.lat,s.lon)})).sort((a,b)=>a.d-b.d);
-  NEAR=all.filter(s=>!s.t).slice(0,3).concat(all.filter(s=>s.t&&s.d<2).slice(0,2));
+  const tw=all[0]&&all[0].tw&&all[0].tw.cands&&all[0].tw.cands.length?Object.assign(plain(all[0].tw),{d:all[0].d}):null;
+  NEAR=(tw?[tw]:[]).concat(all.filter(s=>!s.t).slice(0,3),all.filter(s=>s.t&&s.d<1).slice(0,1));
   if(!FROM||!$('fromI').value){FROM=NEAR[0];store.set('mt-from',FROM);$('fromI').value=FROM.n}
   drawNear();if(typeof cb==='function')cb()},()=>{NEAR=[];drawNear();toast('Nem sikerült a helymeghatározás')},{enableHighAccuracy:false,timeout:10000,maximumAge:300000})}
 drawNear();if(store.get('mt-here',0))locate();
@@ -196,15 +216,24 @@ function routeHTML(r,i){const tr=r.legs.filter(l=>l.type==='train');const d0=dmi
   const nx=r.legs[k+1];
   if(!nx||nx.type==='transfer'||nx.from!==l.to)det+='<div class="lg"><div class="tm">'+tmHTML(l.arr,l.arrExp)+'</div><div class="ax"><i></i></div><div class="bd"><div class="st">'+esc(l.to)+'</div>'+(l.arrTrack&&!isBus(l)?'<div class="sub">érkezés: '+esc(l.arrTrack)+'. vágány</div>':'')+'</div></div>';
   else if(nx&&nx.type==='train')det+='<div class="lg"><div class="tm">'+hm(l.arr)+'</div><div class="ax"><i></i></div><div class="bd"><div class="st">'+esc(l.to)+'</div><div class="sub">átszállás, '+durS(dmin(l.arr,nx.dep))+'</div></div></div>'});
- return '<div class="rt'+(SEL===i?' open':'')+'" data-i="'+i+'"><button aria-expanded="'+(SEL===i)+'"><div class="tt">'+hm(r.depExp&&d0>0?r.depExp:r.dep)+(d0>0?' <s>'+hm(r.dep)+'</s>':'')+' → '+hm(r.arrExp&&dmin(r.arr,r.arrExp)>0?r.arrExp:r.arr)+'</div><div class="meta"><b>'+durS(r.dur)+'</b>'+(r.transfers?r.transfers+' átszállás':'közvetlen')+'</div><div class="chain">'+chain+(r.price?' · '+r.price.toLocaleString('hu-HU')+' Ft-tól':'')+' '+pill(r.dep,r.depExp)+'</div></button><div class="det">'+det+'<button class="pick" data-p="'+i+'">Ezzel utazom</button></div></div>'}
+ return '<div class="rt'+(SEL===i?' open':'')+'" data-i="'+i+'"><button aria-expanded="'+(SEL===i)+'"><div class="tt">'+hm(r.depExp&&d0>0?r.depExp:r.dep)+(d0>0?' <s>'+hm(r.dep)+'</s>':'')+' → '+hm(r.arrExp&&dmin(r.arr,r.arrExp)>0?r.arrExp:r.arr)+'</div><div class="meta"><b>'+durS(r.dur)+'</b>'+(r.transfers?r.transfers+' átszállás':'közvetlen')+'</div><div class="ends">'+(r.legs[0].type==='transfer'?'':'Indul: <b>'+esc(r.legs[0].from)+'</b> · ')+'Érkezik: <b>'+esc(r.legs[r.legs.length-1].to)+'</b></div><div class="chain">'+chain+(r.price?' · '+r.price.toLocaleString('hu-HU')+' Ft-tól':'')+' '+pill(r.dep,r.depExp)+'</div></button><div class="det">'+det+'<button class="pick" data-p="'+i+'">Ezzel utazom</button></div></div>'}
 function drawRoutes(){$('list').innerHTML=ROUTES.map(routeHTML).join('');
  $('list').querySelectorAll('.rt>button').forEach(b=>b.onclick=()=>{const i=+b.parentNode.dataset.i;SEL=SEL===i?null:i;drawRoutes()});
  $('list').querySelectorAll('.pick').forEach(b=>b.onclick=()=>choose(ROUTES[+b.dataset.p]))}
-async function run(){if(!FROM||!TO){$('msg').className='msg err';$('msg').textContent='Válaszd ki az indulási és a célállomást a listából.';return}
+async function multiPlan(F,T,t,arr){const combos=[];for(const a of codesOf(F))for(const b of codesOf(T))if(a.c!==b.c)combos.push([a.c,b.c]);
+ if(!combos.length)throw new Error('Az indulási és a célállomás ugyanaz.');
+ const res=await Promise.allSettled(combos.map(([a,b])=>api('/api/plan?from='+a+'&to='+b+'&t='+encodeURIComponent(t)+'&arr='+(arr?1:0)).then(j=>j.routes.map(r=>Object.assign(r,{pf:a,pt:b})))));
+ const ok=res.filter(x=>x.status==='fulfilled');if(!ok.length)throw res[0].reason;
+ let all=ok.flatMap(x=>x.value);const seen=new Map();
+ for(const r of all){const k=r.dep+'|'+r.arr+'|'+r.legs.filter(l=>l.type==='train'&&!isBus(l)).map(l=>l.num).join(',');const o=seen.get(k);if(!o||r.transfers<o.transfers||(r.price&&o.price&&r.price<o.price&&r.transfers===o.transfers))seen.set(k,r)}
+ all=[...seen.values()];const P=x=>Date.parse(x);
+ if(combos.length>1)all=all.filter(r=>!all.some(s=>s!==r&&P(s.dep)>=P(r.dep)&&P(s.arr)<=P(r.arr)&&(P(s.dep)>P(r.dep)||P(s.arr)<P(r.arr)||s.transfers<r.transfers)));
+ return all.sort((a,b)=>P(a.dep)-P(b.dep)||P(a.arr)-P(b.arr))}
+async function run(){if(!FROM||!TO){$('msg').className='msg err';$('msg').textContent='Válaszd ki az indulási helyet és a célt a listából.';return}
  const t=new Date($('dt').value||Date.now());Q={from:FROM,to:TO,t:t.toISOString(),arr:ARR};
  $('go').disabled=true;$('msg').className='msg';$('msg').textContent='Keresés…';$('list').innerHTML='';$('cont').innerHTML='';SEL=null;CHOSEN=null;clearInterval(timer);
- try{const j=await api('/api/plan?from='+FROM.c+'&to='+TO.c+'&t='+encodeURIComponent(Q.t)+'&arr='+(ARR?1:0));
-  ROUTES=j.routes;$('msg').textContent=ROUTES.length?FROM.n+' → '+TO.n+' · '+ROUTES.length+' lehetőség':'Erre az időpontra nem találtunk járatot.';drawRoutes()}
+ try{const j=await multiPlan(FROM,TO,Q.t,ARR);
+  ROUTES=j;$('msg').textContent=ROUTES.length?FROM.n+' → '+TO.n+' · '+ROUTES.length+' lehetőség':'Erre az időpontra nem találtunk járatot.';drawRoutes()}
  catch(e){$('msg').className='msg err';
   if(/nem áll meg járat/.test(e.message)){const bad=/\{([^{]+?) \{/.exec(e.message);const who=[FROM,TO].find(x=>bad&&x&&x.n===bad[1].trim())||TO;const town=who.n.split(/[,(]/)[0].trim(),tk=norm(town);
    const alt=ST.filter(x=>x.t&&x.k.startsWith(tk+' ')).sort((a,b)=>(HUB.test(a.k)?0:1)-(HUB.test(b.k)?0:1)).slice(0,4);
@@ -228,8 +257,8 @@ function choose(r){CHOSEN=r;ADDR=null;const d=destStation();
  $('yes').onclick=askAddr;$('no').onclick=()=>{$('more').innerHTML='<p class="sub" style="margin:10px 0 0;color:var(--mut)">Jó utat! 🚆</p>'};
  clearInterval(timer);timer=setInterval(refresh,60000);window.scrollTo({top:0,behavior:'smooth'})}
 async function refresh(){if(!CHOSEN||document.hidden)return;if(Date.parse(CHOSEN.arr)<Date.now()-600000){clearInterval(timer);return}
- try{const j=await api('/api/plan?from='+Q.from.c+'&to='+Q.to.c+'&t='+encodeURIComponent(Q.t)+'&arr='+(Q.arr?1:0));
-  const s=sig(CHOSEN),n=j.routes.find(r=>sig(r)===s);if(n){CHOSEN=n;const el=$('list');el.innerHTML=routeHTML(n,0).replace('class="rt"','class="rt open"');const p=el.querySelector('.pick');if(p)p.remove()}}catch(e){}}
+ try{const j=await api('/api/plan?from='+(CHOSEN.pf||Q.from.c)+'&to='+(CHOSEN.pt||Q.to.c)+'&t='+encodeURIComponent(Q.t)+'&arr='+(Q.arr?1:0));
+  const s=sig(CHOSEN),n=j.routes.find(r=>sig(r)===s);if(n){n.pf=CHOSEN.pf;n.pt=CHOSEN.pt;CHOSEN=n;const el=$('list');el.innerHTML=routeHTML(n,0).replace('class="rt"','class="rt open"');const p=el.querySelector('.pick');if(p)p.remove()}}catch(e){}}
 function askAddr(){$('yes').classList.remove('y');
  $('more').innerHTML='<div class="afld"><input id="addr" placeholder="Cím (pl. Fő utca 12.)" autocomplete="off" aria-label="Úti cél címe"><div class="sug" id="addrS"></div></div><div id="opts" class="opt"></div>';
  const inp=$('addr'),box=$('addrS');let items=[],tm=null,seq=0;
