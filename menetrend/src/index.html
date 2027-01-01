@@ -95,6 +95,7 @@ button,input,select{font:inherit;color:inherit}
 .tlr.off strong{color:var(--acc)}
 .tl details{font-size:13.5px;color:var(--mut);margin-top:3px}.tl summary{cursor:pointer}.tl ol{margin:4px 0 0;padding-left:22px}
 .alts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.alts .now{color:var(--ink);border-color:var(--line);font-size:14px}
+.gmap{display:block;padding:10px 12px;border-radius:12px;border:1px dashed var(--line);color:var(--ink);text-decoration:none;font-size:15px}.gmap.hi{border:1px solid var(--acc);background:light-dark(#fff4e5,#2a1f0c);font-weight:700}
 .foot{margin-top:22px;font-size:12.5px;color:var(--mut);line-height:1.5}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#16202a;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:50}
 .toast.on{opacity:1}
@@ -250,7 +251,7 @@ const MODE={WALK:'🚶',BUS:'🚌',COACH:'🚌',TRAM:'🚋',SUBWAY:'Ⓜ',RAIL:'�
 function legRow(l,k,all){
  if(l.mode==='WALK'){if(l.dur<1)return'';const nx=all[k+1];const tgt=nx?esc(nx.from)+' megállóig':'a célig';return'<div class="wk">🚶 '+l.dur+' perc gyalog'+(l.dist?' ('+l.dist+' m)':'')+' '+tgt+'</div>'}
  const n=l.stops.length+1;
- return'<div class="tl"><div class="tlh">'+(MODE[l.mode]||'🚍')+' <span class="cat" style="background:'+col(l.color,'#2F4F6F')+';color:'+col(l.text,'#fff')+'">'+esc(l.line||(/RAIL|LONG/.test(l.mode)?'vonat':'járat'))+'</span>'+(l.head?' <span>'+esc(l.head)+' felé</span>':'')+(l.rt?' <span class="pill ok">élő</span>':'')+'</div>'
+ return'<div class="tl"><div class="tlh">'+(MODE[l.mode]||'🚍')+' <span class="cat" style="background:'+col(l.color,'#2F4F6F')+';color:'+col(l.text,'#fff')+'">'+esc(l.line||(/RAIL|LONG|SUBURBAN/.test(l.mode)?'vonat':'járat'))+'</span>'+(l.head?' <span>'+esc(l.head)+' felé</span>':'')+(l.rt?' <span class="pill ok">élő</span>':'')+'</div>'
  +'<div class="tlr"><b>'+hm(l.dep)+'</b> Felszállás: '+esc(l.from)+(l.track?' ('+esc(l.track)+')':'')+'</div>'
  +'<div class="tlr off"><b>'+hm(l.arr)+'</b> Leszállás: <strong>'+esc(l.to)+'</strong></div>'
  +'<details><summary>'+n+' megállót utazol, '+l.dur+' perc</summary><ol>'+l.stops.map(x=>'<li>'+esc(x)+'</li>').join('')+'<li><strong>'+esc(l.to)+'</strong></li></ol></details></div>'}
@@ -258,6 +259,9 @@ function mobHTML(tj,A,B,first){let html='';
  html+='<h3>'+(first?'Tömegközlekedéssel':'Helyi közlekedés')+'</h3>';
  if(tj&&tj.its.length)html+=tj.its.map(it=>'<div class="it"><div class="h"><span>'+hm(it.dep)+' → '+hm(it.arr)+'</span><span>'+durS(it.dur)+(it.transfers?' · '+it.transfers+' átszállás':'')+'</span></div>'+it.legs.map((l,k)=>legRow(l,k,it.legs)).join('')+'</div>').join('');
  else html+='<p class="msg" style="margin:4px 0">'+(first?'Nincs olyan helyi járat, amivel időben odaérnél.':'Az érkezés után 3 órán belül nincs helyi járat erre a címre.')+'</p>';
+ const gm='https://www.google.com/maps/dir/?api=1&origin='+A.lat+','+A.lon+'&destination='+B.lat+','+B.lon+'&travelmode=transit';
+ const localOk=tj&&tj.its.some(it=>it.legs.some(l=>/BUS|TRAM|SUBWAY|TROLLEY|FERRY|FUNICULAR/.test(l.mode)&&l.mode!=='COACH'));
+ html+='<a class="gmap'+(localOk?'':' hi')+'" href="'+gm+'" target="_blank" rel="noopener">🗺️ '+(localOk?'Útvonal a Google Térképen is':'Helyi villamos, busz, troli: nézd meg a Google Térképen')+'</a>';
  if(tj&&tj.walk&&tj.walk.dur<=45)html+='<div class="it"><div class="h"><span>🚶 Gyalog'+(first?' – indulj legkésőbb '+hm(new Date(Date.parse(A.by)-tj.walk.dur*60000).toISOString()):'')+'</span><span>'+durS(tj.walk.dur)+' · '+(tj.walk.dist/1000).toFixed(1).replace('.',',')+' km</span></div></div>';
  html+='<h3>Taxi</h3>';
  const b=covered(BOLT,A.lat,A.lon)||covered(BOLT,B.lat,B.lon),u=covered(UBER,A.lat,A.lon)||covered(UBER,B.lat,B.lon);
