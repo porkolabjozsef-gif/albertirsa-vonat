@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Menetrendtervező – vonattal és tovább</title>
+<link rel="manifest" href="/manifest.json"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#2F4F6F" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0c1b2a" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Vonatos útvonaltervező élő MÁV-adatokkal: legközelebbi állomás, átszállások, késések, majd helyi közlekedés vagy taxi a célcímig.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical, calm travel companion
+   IDEA: a door-to-door trip card: station → train(s) → last mile
+   COLOUR and TYPE: timetable blue #2F4F6F, amber accent; night: deep navy; Roboto Condensed
+   LAYOUT: one column, max 760px; search card, route cards, continuation panel */
+:root{color-scheme:light dark;--bg:light-dark(#f2f4f7,#0b1622);--card:light-dark(#fff,#111f2c);--ink:light-dark(#16202a,#e4ebf2);--mut:light-dark(#5a6672,#8fa1b3);--line:light-dark(#d3d9df,#22364a);--head:light-dark(#2F4F6F,#0f2a44);--num:light-dark(#16202a,#FFC24D);--soft:light-dark(#eef2f6,#0f1c28);--acc:#E07B00;--ok:#2e9d4a;--bad:#d64545}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Roboto Condensed","Arial Narrow",Arial,sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:14px max(4vw,12px) 48px}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.top{background:var(--head);color:#fff;border-radius:18px;padding:14px 14px 16px;box-shadow:0 8px 22px rgba(15,35,55,.2)}
+.top h1{margin:0 0 10px;font-size:20px;font-weight:800;display:flex;align-items:center;gap:8px}
+.top h1 small{font-weight:400;font-size:13px;color:#cfe0ef;margin-left:auto}
+.fld{position:relative;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:6px 10px 6px 38px;margin-bottom:8px}
+.fld::before{content:"";position:absolute;left:14px;top:50%;width:12px;height:12px;border-radius:50%;transform:translateY(-50%);border:3px solid #8fd0ff}
+.fld.to::before{border-color:#FFC24D;border-radius:3px}
+.fld label{display:block;font-size:11.5px;color:#cfe0ef;text-transform:uppercase;letter-spacing:.06em}
+.fld input{width:100%;border:0;background:transparent;color:#fff;font-size:18px;font-weight:700;padding:0;outline:none}
+.fld input::placeholder{color:rgba(255,255,255,.55);font-weight:400}
+.swap{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.4);background:var(--head);color:#fff;cursor:pointer;font-size:18px}
+.sug{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;background:var(--card);color:var(--ink);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.25);overflow:hidden;display:none}
+.sug.on{display:block}
+.sug button{display:flex;width:100%;text-align:left;gap:10px;align-items:baseline;border:0;background:none;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:16px}
+.sug button:last-child{border-bottom:0}.sug button:hover,.sug button.hl{background:var(--soft)}
+.sug small{color:var(--mut);margin-left:auto;white-space:nowrap}
+.near{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:2px -14px 10px;padding:0 14px}.near::-webkit-scrollbar{display:none}
+.near button{flex:none;min-height:36px;padding:4px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff;cursor:pointer;font-size:14px}
+.near button[aria-pressed=true]{background:#fff;color:#2F4F6F;font-weight:700}
+.near .loc{border-style:dashed}
+.when{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid rgba(255,255,255,.4);border-radius:999px;overflow:hidden}
+.seg button{border:0;background:transparent;color:#fff;padding:6px 12px;cursor:pointer;font-size:14px;min-height:36px}
+.seg button[aria-pressed=true]{background:#fff;color:#2F4F6F;font-weight:700}
+.when input{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:10px;padding:6px 8px;min-height:36px;color-scheme:dark}
+.now{border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer;font-size:14px}
+.go{margin-top:12px;width:100%;min-height:50px;border:0;border-radius:14px;background:#FFC24D;color:#1b2430;font-size:18px;font-weight:800;cursor:pointer}
+.go:disabled{opacity:.55;cursor:default}
+.msg{margin:14px 2px;color:var(--mut);font-size:15px}.msg.err{color:var(--bad)}
+.list{display:grid;gap:10px;margin-top:14px}
+.rt{background:var(--card);border-radius:16px;border:1px solid var(--line);overflow:hidden}
+.rt>button{all:unset;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px 14px;cursor:pointer;width:100%;box-sizing:border-box}
+.rt>button:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
+.tt{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--num)}
+.tt s{font-size:16px;color:var(--mut);font-weight:400}
+.meta{font-size:14px;color:var(--mut);text-align:right}
+.meta b{display:block;font-size:16px;color:var(--ink)}
+.chain{grid-column:1/-1;display:flex;gap:5px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--mut)}
+.cat{display:inline-block;border-radius:5px;padding:1px 6px;font-size:13px;font-weight:700;line-height:1.35;border:1px solid rgba(0,0,0,.12)}
+.pill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12.5px;font-weight:700}
+.pill.ok{background:light-dark(#e3f4e7,#143222);color:var(--ok)}.pill.m{background:light-dark(#fff1d6,#3a2a0c);color:#b36b00}.pill.l{background:light-dark(#fde3e3,#3a1414);color:var(--bad)}
+.det{display:none;border-top:1px solid var(--line);padding:6px 14px 14px}
+.rt.open .det{display:block}.rt.open{border-color:var(--acc)}
+.lg{display:grid;grid-template-columns:52px 14px minmax(0,1fr);gap:0 10px;position:relative}
+.lg .tm{font-variant-numeric:tabular-nums;font-weight:700;text-align:right;padding-top:8px}
+.lg .tm small{display:block;font-weight:400;font-size:12.5px}
+.lg .ax{position:relative}.lg .ax::before{content:"";position:absolute;left:5px;top:0;bottom:0;width:4px;background:var(--line);border-radius:2px}
+.lg .ax i{position:absolute;left:1px;top:12px;width:12px;height:12px;border-radius:50%;background:var(--card);border:3px solid #2F4F6F}
+.lg.tr .ax::before{background:repeating-linear-gradient(var(--line) 0 5px,transparent 5px 9px)}
+.lg .bd{padding:6px 0 10px}
+.lg .st{font-weight:700;font-size:16px}
+.lg .sub{font-size:14px;color:var(--mut)}
+.note{font-size:13.5px;color:#b36b00;margin-top:2px}
+.pick{margin-top:6px;width:100%;min-height:44px;border-radius:12px;border:0;background:var(--head);color:#fff;font-weight:700;cursor:pointer}
+.panel{background:var(--card);border-radius:18px;border:1px solid var(--line);padding:14px;margin-top:14px}
+.panel h2{margin:0 0 6px;font-size:18px}
+.yn{display:flex;gap:8px;margin-top:10px}
+.yn button{flex:1;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--soft);cursor:pointer;font-weight:700}
+.yn button.y{background:var(--head);color:#fff;border-color:var(--head)}
+.afld{position:relative;margin-top:10px}
+.afld input{width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--soft);padding:8px 12px;font-size:17px}
+.opt{display:grid;gap:8px;margin-top:12px}
+.opt h3{margin:10px 0 0;font-size:15px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.it{border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.it .h{display:flex;justify-content:space-between;gap:8px;font-weight:700;font-variant-numeric:tabular-nums}
+.it .s{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:14px;color:var(--mut)}
+.taxi{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;border-radius:14px;border:0;padding:8px 14px;cursor:pointer;text-align:left;font-weight:700;font-size:17px;text-decoration:none}
+.taxi small{display:block;font-weight:400;font-size:13px;opacity:.85}
+.taxi .ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-weight:800;font-size:15px;flex:none}
+.bolt{background:#34D186;color:#0b2a1a}.bolt .ic{background:#0b2a1a;color:#34D186}
+.uber{background:#000;color:#fff}.uber .ic{background:#fff;color:#000}
+.loc{background:var(--soft);color:var(--ink);border:1px solid var(--line)}.loc .ic{background:#FFC24D;color:#1b2430}
+.foot{margin-top:22px;font-size:12.5px;color:var(--mut);line-height:1.5}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#16202a;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:50}
+.toast.on{opacity:1}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--ok);position:relative}.live i::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--ok);animation:pulse 2s ease-out infinite}
+@keyframes pulse{from{transform:scale(1);opacity:.7}to{transform:scale(2.8);opacity:0}}
+</style></head><body><div class="wrap">
+<section class="top" aria-label="Keresés">
+ <h1>🚆 Menetrendtervező <small>vonattal, ajtótól ajtóig</small></h1>
+ <div class="near" id="near" role="group" aria-label="Közeli állomások"></div>
+ <div class="fld"><label for="fromI">Honnan</label><input id="fromI" autocomplete="off" placeholder="Indulási állomás"><div class="sug" id="fromS"></div></div>
+ <div class="fld to"><label for="toI">Hová</label><input id="toI" autocomplete="off" placeholder="Célállomás"><div class="sug" id="toS"></div>
+  <button class="swap" id="swap" aria-label="Irány felcserélése">⇅</button></div>
+ <div class="when">
+  <div class="seg" role="group" aria-label="Időpont típusa"><button id="mDep" aria-pressed="true">Indulás</button><button id="mArr" aria-pressed="false">Érkezés</button></div>
+  <input type="datetime-local" id="dt" aria-label="Időpont"><button class="now" id="nowB">Most</button>
+ </div>
+ <button class="go" id="go">Útvonalak keresése</button>
+</section>
+<p class="msg" id="msg" aria-live="polite"></p>
+<div class="list" id="list"></div>
+<div id="cont"></div>
+<p class="foot">Élő adatok a MÁV utastájékoztatásából (nem hivatalos felület) és a Transitous nyílt útvonaltervezőből. A jegyár tájékoztató jellegű, teljes árú 2. osztályú felnőttjegy. A Bolt és az Uber lefedettsége tájékoztató jellegű. Az állomási kijelzés és a szolgáltatók adatai az irányadók.</p>
+</div><div class="toast" id="toast" role="status"></div>
+<script>
+const ST=__STATIONS__.map(s=>({n:s[0],c:String(s[1]).padStart(9,'0'),lat:s[2],lon:s[3]}));
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+ST.forEach(s=>s.k=norm(s.n));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const fmt=new Intl.DateTimeFormat('hu-HU',{timeZone:'Europe/Budapest',hour:'2-digit',minute:'2-digit'});
+const hm=t=>t?fmt.format(new Date(t)):'';
+const dmin=(a,b)=>a&&b?Math.round((Date.parse(b)-Date.parse(a))/60000):0;
+const durS=m=>m>=60?Math.floor(m/60)+' ó '+(m%60)+' p':m+' perc';
+const km=(a,b,c,d)=>{const R=6371,r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2600)}
+async function api(p){const r=await fetch(p);const j=await r.json().catch(()=>({ok:false,error:'Hibás válasz'}));if(!j.ok)throw new Error(j.error||'Hiba');return j}
+
+// ---------- állomásválasztás ----------
+let FROM=store.get('mt-from',null),TO=store.get('mt-to',null),ARR=false,HERE=null;
+function search(q){const k=norm(q);if(!k)return[];const out=[];
+ for(const s of ST){let sc=-1;if(s.k===k)sc=0;else if(s.k.startsWith(k))sc=1;else if((' '+s.k).includes(' '+k))sc=2;else if(s.k.includes(k))sc=3;if(sc>=0)out.push([sc,s.n.length,s])}
+ return out.sort((a,b)=>a[0]-b[0]||a[1]-b[1]).slice(0,8).map(x=>x[2])}
+function bindStation(inp,box,set){let items=[],hl=-1;
+ const draw=()=>{box.innerHTML=items.map((s,i)=>'<button type="button" data-i="'+i+'"'+(i===hl?' class="hl"':'')+'>'+esc(s.n)+(HERE&&s.lat?'<small>'+km(HERE.lat,HERE.lon,s.lat,s.lon).toFixed(0)+' km</small>':'')+'</button>').join('');box.classList.toggle('on',items.length>0)};
+ inp.addEventListener('input',()=>{items=search(inp.value);hl=-1;draw()});
+ inp.addEventListener('focus',()=>{inp.select();if(inp.value){items=search(inp.value);draw()}});
+ inp.addEventListener('keydown',e=>{if(!items.length)return;if(e.key==='ArrowDown'){hl=(hl+1)%items.length;draw();e.preventDefault()}else if(e.key==='ArrowUp'){hl=(hl-1+items.length)%items.length;draw();e.preventDefault()}else if(e.key==='Enter'){pick(items[Math.max(hl,0)]);e.preventDefault()}else if(e.key==='Escape'){items=[];draw()}});
+ inp.addEventListener('blur',()=>setTimeout(()=>{items=[];draw()},180));
+ box.addEventListener('mousedown',e=>e.preventDefault());
+ box.addEventListener('click',e=>{const b=e.target.closest('button');if(b)pick(items[+b.dataset.i])});
+ function pick(s){set(s);inp.value=s.n;items=[];draw();inp.blur()}}
+bindStation($('fromI'),$('fromS'),s=>{FROM=s;store.set('mt-from',s);drawNear()});
+bindStation($('toI'),$('toS'),s=>{TO=s;store.set('mt-to',s)});
+if(FROM)$('fromI').value=FROM.n;if(TO)$('toI').value=TO.n;
+$('swap').onclick=()=>{[FROM,TO]=[TO,FROM];$('fromI').value=FROM?FROM.n:'';$('toI').value=TO?TO.n:'';store.set('mt-from',FROM);store.set('mt-to',TO);drawNear()};
+let NEAR=[];
+function drawNear(){const b=$('near');
+ b.innerHTML=(NEAR.length?'':'<button class="loc" id="locB">📍 Közeli állomások keresése</button>')+NEAR.map((s,i)=>'<button data-i="'+i+'" aria-pressed="'+(FROM&&FROM.c===s.c)+'">'+esc(s.n)+' · '+(s.d<1?Math.round(s.d*1000)+' m':s.d.toFixed(1).replace('.',',')+' km')+'</button>').join('');
+ const l=$('locB');if(l)l.onclick=locate;
+ b.querySelectorAll('button[data-i]').forEach(x=>x.onclick=()=>{FROM=NEAR[+x.dataset.i];store.set('mt-from',FROM);$('fromI').value=FROM.n;drawNear()})}
+function locate(){if(!navigator.geolocation){toast('A helymeghatározás nem érhető el');return}
+ $('near').innerHTML='<button class="loc" disabled>📍 Helymeghatározás…</button>';
+ navigator.geolocation.getCurrentPosition(p=>{HERE={lat:p.coords.latitude,lon:p.coords.longitude};store.set('mt-here',1);
+  NEAR=ST.filter(s=>s.lat&&!/összes/.test(s.n)).map(s=>Object.assign({},s,{d:km(HERE.lat,HERE.lon,s.lat,s.lon)})).sort((a,b)=>a.d-b.d).slice(0,5);
+  if(!FROM||!$('fromI').value){FROM=NEAR[0];store.set('mt-from',FROM);$('fromI').value=FROM.n}
+  drawNear()},()=>{NEAR=[];drawNear();toast('Nem sikerült a helymeghatározás')},{enableHighAccuracy:false,timeout:10000,maximumAge:300000})}
+drawNear();if(store.get('mt-here',0))locate();
+
+// ---------- időpont ----------
+function localNow(){const d=new Date(Date.now()-new Date().getTimezoneOffset()*60000);return d.toISOString().slice(0,16)}
+$('dt').value=localNow();
+$('nowB').onclick=()=>{$('dt').value=localNow()};
+const setMode=a=>{ARR=a;$('mDep').setAttribute('aria-pressed',!a);$('mArr').setAttribute('aria-pressed',a)};
+$('mDep').onclick=()=>setMode(false);$('mArr').onclick=()=>setMode(true);
+
+// ---------- útvonalak ----------
+let ROUTES=[],SEL=null,Q=null,timer=null;
+const sig=r=>r.legs.map(l=>(l.num||'-')+'@'+l.dep).join('|');
+function col(c,d){return /^[0-9a-f]{6}$/i.test(c||'')?'#'+c:d}
+function catHTML(l){const j=l.jel;let lab,bg,fg;
+ if(j&&j.t){lab=j.t;bg=col(j.bg,'#fff');fg=col(j.fg,'#16202a')}else{lab=l.kindShort&&!/^BE/.test(l.kindShort)?l.kindShort:({személyvonat:'Sz',gyorsvonat:'Gy',sebesvonat:'S','interrégió':'IR',intercity:'IC',eurocity:'EC',railjet:'RJ'}[(l.kind||'').toLowerCase()]||l.kind||'');bg=col(l.kbg,'#fff');fg=col(l.kfg,'#2F4F6F')}
+ return lab?'<span class="cat" style="background:'+bg+';color:'+fg+'">'+esc(lab)+'</span>':''}
+function pill(p,e){const d=dmin(p,e);if(!e)return'';if(d<1)return'<span class="pill ok">időben</span>';return'<span class="pill '+(d<=5?'m':'l')+'">+'+d+' perc</span>'}
+function tmHTML(p,e){const d=dmin(p,e);return d>0?hm(e)+'<small><s>'+hm(p)+'</s></small>':hm(p)}
+function routeHTML(r,i){const tr=r.legs.filter(l=>l.type==='train');const d0=dmin(r.dep,r.depExp);
+ const chain=r.legs.map(l=>l.type==='train'?catHTML(l)+' '+esc(l.num||''):'🚶').join(' › ');
+ let det='';
+ r.legs.forEach((l,k)=>{
+  if(l.type==='transfer'){det+='<div class="lg tr"><div class="tm"></div><div class="ax"></div><div class="bd"><div class="sub">Átszállás: '+esc(l.from)+' → '+esc(l.to)+' · '+durS(dmin(l.dep,l.arr))+'</div>'+(l.desc?'<div class="sub">'+esc(l.desc.split(/\s*\[\d+ perc\]\s*/)[0])+'</div>':'')+'</div></div>';if(k===r.legs.length-1)det+='<div class="lg"><div class="tm">'+hm(l.arr)+'</div><div class="ax"><i></i></div><div class="bd"><div class="st">'+esc(l.to)+'</div><div class="sub">becsült érkezés</div></div></div>';return}
+  det+='<div class="lg"><div class="tm">'+tmHTML(l.dep,l.depExp)+'</div><div class="ax"><i></i></div><div class="bd"><div class="st">'+esc(l.from)+'</div><div class="sub">'+catHTML(l)+' '+esc(l.num||'')+(l.name?' '+esc(l.name):'')+(l.track?' · '+esc(l.track)+'. vágány':'')+' '+pill(l.dep,l.depExp)+'</div>'+(l.havaria?'<div class="note">'+esc(l.havaria)+'</div>':'')+'</div></div>';
+  const nx=r.legs[k+1];
+  if(!nx||nx.type==='transfer'||nx.from!==l.to)det+='<div class="lg"><div class="tm">'+tmHTML(l.arr,l.arrExp)+'</div><div class="ax"><i></i></div><div class="bd"><div class="st">'+esc(l.to)+'</div>'+(l.arrTrack?'<div class="sub">érkezés: '+esc(l.arrTrack)+'. vágány</div>':'')+'</div></div>';
+  else if(nx&&nx.type==='train')det+='<div class="lg"><div class="tm">'+hm(l.arr)+'</div><div class="ax"><i></i></div><div class="bd"><div class="st">'+esc(l.to)+'</div><div class="sub">átszállás, '+durS(dmin(l.arr,nx.dep))+'</div></div></div>'});
+ return '<div class="rt'+(SEL===i?' open':'')+'" data-i="'+i+'"><button aria-expanded="'+(SEL===i)+'"><div class="tt">'+hm(r.depExp&&d0>0?r.depExp:r.dep)+(d0>0?' <s>'+hm(r.dep)+'</s>':'')+' → '+hm(r.arrExp&&dmin(r.arr,r.arrExp)>0?r.arrExp:r.arr)+'</div><div class="meta"><b>'+durS(r.dur)+'</b>'+(r.transfers?r.transfers+' átszállás':'közvetlen')+'</div><div class="chain">'+chain+(r.price?' · '+r.price.toLocaleString('hu-HU')+' Ft-tól':'')+' '+pill(r.dep,r.depExp)+'</div></button><div class="det">'+det+'<button class="pick" data-p="'+i+'">Ezzel utazom</button></div></div>'}
+function drawRoutes(){$('list').innerHTML=ROUTES.map(routeHTML).join('');
+ $('list').querySelectorAll('.rt>button').forEach(b=>b.onclick=()=>{const i=+b.parentNode.dataset.i;SEL=SEL===i?null:i;drawRoutes()});
+ $('list').querySelectorAll('.pick').forEach(b=>b.onclick=()=>choose(ROUTES[+b.dataset.p]))}
+async function run(){if(!FROM||!TO){$('msg').className='msg err';$('msg').textContent='Válaszd ki az indulási és a célállomást a listából.';return}
+ const t=new Date($('dt').value||Date.now());Q={from:FROM,to:TO,t:t.toISOString(),arr:ARR};
+ $('go').disabled=true;$('msg').className='msg';$('msg').textContent='Keresés…';$('list').innerHTML='';$('cont').innerHTML='';SEL=null;CHOSEN=null;clearInterval(timer);
+ try{const j=await api('/api/plan?from='+FROM.c+'&to='+TO.c+'&t='+encodeURIComponent(Q.t)+'&arr='+(ARR?1:0));
+  ROUTES=j.routes;$('msg').textContent=ROUTES.length?FROM.n+' → '+TO.n+' · '+ROUTES.length+' lehetőség':'Erre az időpontra nem találtunk vonatot.';drawRoutes()}
+ catch(e){$('msg').className='msg err';$('msg').textContent='Hiba: '+e.message}
+ $('go').disabled=false}
+$('go').onclick=run;
+
+// ---------- választott út, továbbutazás ----------
+let CHOSEN=null,ADDR=null;
+function destStation(){const l=CHOSEN.legs[CHOSEN.legs.length-1];return{name:l.to,code:l.toCode}}
+function arrivalTime(){const l=CHOSEN.legs[CHOSEN.legs.length-1];return l.arrExp&&dmin(l.arr,l.arrExp)>0?l.arrExp:l.arr}
+function choose(r){CHOSEN=r;ADDR=null;const d=destStation();
+ $('list').innerHTML=routeHTML(r,0).replace('class="rt"','class="rt open"');
+ $('list').querySelector('.pick').remove();$('list').querySelector('.rt>button').onclick=null;
+ $('msg').innerHTML='<span class="live"><i></i>Élő késésfigyelés</span> · <button class="now" style="color:inherit;border-color:var(--line);min-height:30px;padding:2px 10px" id="back">← vissza a listához</button>';
+ $('back').onclick=()=>{CHOSEN=null;clearInterval(timer);$('cont').innerHTML='';$('msg').textContent=Q.from.n+' → '+Q.to.n+' · '+ROUTES.length+' lehetőség';drawRoutes()};
+ $('cont').innerHTML='<section class="panel"><h2>Továbbutazol '+esc(d.name)+' állomásról?</h2><div class="sub" style="color:var(--mut)">Érkezés: '+hm(arrivalTime())+'. Ha megadod a címet, ahová tartasz, megkeressük a helyi járatokat vagy a taxit.</div><div class="yn"><button class="y" id="yes">Igen, tovább</button><button id="no">Nem, köszönöm</button></div><div id="more"></div></section>';
+ $('yes').onclick=askAddr;$('no').onclick=()=>{$('more').innerHTML='<p class="sub" style="margin:10px 0 0;color:var(--mut)">Jó utat! 🚆</p>'};
+ clearInterval(timer);timer=setInterval(refresh,60000);window.scrollTo({top:0,behavior:'smooth'})}
+async function refresh(){if(!CHOSEN||document.hidden)return;if(Date.parse(CHOSEN.arr)<Date.now()-600000){clearInterval(timer);return}
+ try{const j=await api('/api/plan?from='+Q.from.c+'&to='+Q.to.c+'&t='+encodeURIComponent(Q.t)+'&arr='+(Q.arr?1:0));
+  const s=sig(CHOSEN),n=j.routes.find(r=>sig(r)===s);if(n){CHOSEN=n;const el=$('list');el.innerHTML=routeHTML(n,0).replace('class="rt"','class="rt open"');const p=el.querySelector('.pick');if(p)p.remove()}}catch(e){}}
+function askAddr(){$('yes').classList.remove('y');
+ $('more').innerHTML='<div class="afld"><input id="addr" placeholder="Cím (pl. Fő utca 12.)" autocomplete="off" aria-label="Úti cél címe"><div class="sug" id="addrS"></div></div><div id="opts" class="opt"></div>';
+ const inp=$('addr'),box=$('addrS');let items=[],tm=null,seq=0;
+ const d=destStation();let st=ST.find(s=>s.c===d.code);
+ const draw=()=>{box.innerHTML=items.map((s,i)=>'<button type="button" data-i="'+i+'">'+esc(s.label)+'<small>'+esc(s.sub)+'</small></button>').join('');box.classList.toggle('on',items.length>0)};
+ inp.addEventListener('input',()=>{clearTimeout(tm);const v=inp.value.trim();if(v.length<3){items=[];draw();return}
+  tm=setTimeout(async()=>{const my=++seq;try{const j=await api('/api/geo?q='+encodeURIComponent(v)+(st&&st.lat?'&lat='+st.lat+'&lon='+st.lon:''));if(my===seq){items=j.items;draw()}}catch(e){}},350)});
+ inp.addEventListener('blur',()=>setTimeout(()=>{items=[];draw()},180));
+ box.addEventListener('mousedown',e=>e.preventDefault());
+ box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ADDR=items[+b.dataset.i];inp.value=ADDR.label+', '+ADDR.sub;items=[];draw();inp.blur();lastMile()});
+ inp.focus()}
+async function stationCoord(){const d=destStation();const s=ST.find(x=>x.c===d.code);if(s&&s.lat)return s;
+ try{const j=await api('/api/stop?name='+encodeURIComponent(d.name)+'&code='+d.code);return{n:d.name,lat:j.lat,lon:j.lon}}catch(e){return null}}
+// Bolt / Uber lefedettség (tájékoztató jellegű, 2026-os adatok alapján)
+const CITY={bp:[47.4979,19.0402,22],mis:[48.1035,20.7784,12],deb:[47.5316,21.6273,12],sze:[46.253,20.1414,12],pec:[46.0727,18.2323,12],kec:[46.8964,19.6897,12],nyh:[47.9554,21.7167,12],sop:[47.6817,16.5845,10],sio:[46.9041,18.058,12],eger:[47.9025,20.3772,10],vp:[47.0933,17.9115,14],szh:[47.2307,16.6218,12],bfu:[46.959,17.893,14],alm:[47.03,18.01,12]};
+const UBER=['bp','mis','deb','sze','pec','kec'],BOLT=['bp','deb','pec','nyh','mis','sze','sop','sio','eger','kec','vp','szh','bfu','alm'];
+const covered=(list,lat,lon)=>list.some(k=>{const c=CITY[k];return km(c[0],c[1],lat,lon)<=c[2]});
+const MODE={WALK:'🚶',BUS:'🚌',COACH:'🚌',TRAM:'🚋',SUBWAY:'Ⓜ',RAIL:'🚆',REGIONAL_RAIL:'🚆',SUBURBAN:'🚆',LONG_DISTANCE:'🚆',FERRY:'⛴',TROLLEYBUS:'🚎',FUNICULAR:'🚠'};
+async function lastMile(){const o=$('opts');o.innerHTML='<p class="msg">Keresés…</p>';
+ const st=await stationCoord();if(!st){o.innerHTML='<p class="msg err">Nem találom az állomás helyét.</p>';return}
+ const t=new Date(Date.parse(arrivalTime())+3*60000).toISOString();
+ let html='',tj=null;
+ try{tj=await api('/api/last?fl='+st.lat+','+st.lon+'&tl='+ADDR.lat+','+ADDR.lon+'&t='+encodeURIComponent(t))}catch(e){}
+ const dist=km(st.lat,st.lon,ADDR.lat,ADDR.lon);
+ html+='<h3>Helyi közlekedés</h3>';
+ if(tj&&tj.its.length){html+=tj.its.map(it=>'<div class="it"><div class="h"><span>'+hm(it.dep)+' → '+hm(it.arr)+'</span><span>'+durS(it.dur)+'</span></div><div class="s">'+it.legs.map(l=>l.mode==='WALK'?(l.dur>0?'🚶 '+l.dur+' p':''):(MODE[l.mode]||'🚍')+' <span class="cat" style="background:'+col(l.color,'#2F4F6F')+';color:'+col(l.text,'#fff')+'">'+esc(l.line||(l.head?'':'járat'))+'</span> '+esc(l.from)+(l.head?' → '+esc(l.head):'')+(l.rt?' <span class="pill ok">élő</span>':'')).filter(Boolean).join(' › ')+'</div></div>').join('')}
+ else html+='<p class="msg" style="margin:4px 0">Az érkezés után 3 órán belül nincs helyi járat erre a címre.</p>';
+ if(tj&&tj.walk&&tj.walk.dur<=45)html+='<div class="it"><div class="h"><span>🚶 Gyalog</span><span>'+durS(tj.walk.dur)+' · '+(tj.walk.dist/1000).toFixed(1).replace('.',',')+' km</span></div></div>';
+ html+='<h3>Taxi</h3>';
+ const addrTxt=ADDR.label+', '+ADDR.sub,b=covered(BOLT,ADDR.lat,ADDR.lon),u=covered(UBER,ADDR.lat,ADDR.lon);
+ if(b)html+='<button class="taxi bolt" id="tBolt"><span class="ic">B</span><span>Bolt<small>Megnyitja az appot, a címet vágólapra másoljuk</small></span></button>';
+ if(u){const p=new URLSearchParams({action:'setPickup','pickup[latitude]':st.lat,'pickup[longitude]':st.lon,'pickup[nickname]':st.n||destStation().name,'dropoff[latitude]':ADDR.lat,'dropoff[longitude]':ADDR.lon,'dropoff[nickname]':ADDR.label,'dropoff[formatted_address]':addrTxt});
+  html+='<a class="taxi uber" href="https://m.uber.com/ul/?'+esc(p.toString())+'" target="_blank" rel="noopener"><span class="ic">U</span><span>Uber<small>Az állomás és a cím kitöltve</small></span></a>'}
+ html+='<a class="taxi loc" href="https://www.google.com/maps/search/taxi/@'+st.lat+','+st.lon+',14z" target="_blank" rel="noopener"><span class="ic">🚕</span><span>Helyi taxi'+(b||u?'':' (itt nincs Bolt vagy Uber)')+'<small>Taxitársaságok a közelben, telefonszámmal</small></span></a>';
+ html+='<p class="sub" style="color:var(--mut);font-size:13px;margin:2px 0 0">Légvonalban '+dist.toFixed(1).replace('.',',')+' km az állomástól.</p>';
+ o.innerHTML=html;
+ const tb=$('tBolt');if(tb)tb.onclick=async()=>{try{await navigator.clipboard.writeText(addrTxt);toast('Cím vágólapra másolva – illeszd be a Boltban')}catch(e){}
+  setTimeout(()=>{if(/Android/i.test(navigator.userAgent))location.href='intent://#Intent;package=ee.mtakso.client;S.browser_fallback_url='+encodeURIComponent('https://play.google.com/store/apps/details?id=ee.mtakso.client')+';end';else window.open('https://bolt.eu/hu-hu/','_blank')},600)}}
+if('serviceWorker' in navigator){}
+</script></body></html>
