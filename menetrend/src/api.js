@@ -14,7 +14,7 @@ async function mav(path, body, ttl) {
   const hit = memGet(key); if (hit) return hit;
   const r = await fetch(MAV + '/' + path, { method: 'POST', headers: MHDR, body: JSON.stringify(body) });
   const txt = await r.text();
-  if (!r.ok) throw new Error(txt.slice(0, 160) || ('MÁV HTTP ' + r.status));
+  if (!r.ok) { let m = txt; try { const e = JSON.parse(txt); m = e.message || (e.errors && e.errors[0]) || txt; } catch (_) { } throw new Error(String(m).replace(/^"|"$/g, '').slice(0, 200) || ('MÁV HTTP ' + r.status)); }
   const v = JSON.parse(txt); memSet(key, v, ttl); return v;
 }
 async function tr(path, params, ttl) {
@@ -72,7 +72,7 @@ export async function plan(q) {
   for (const r of j.route || []) {
     const legs = ((r.details && r.details.routes) || []).map(leg);
     if (!legs.length) continue;
-    const sig = legs.map(l => (l.num || '-') + '@' + l.dep).join('|');
+    const sig = legs[0].dep + '|' + legs[legs.length - 1].arr + '|' + legs.filter(l => l.type === 'train' && !/busz/i.test(l.kind || '')).map(l => l.num).join(',');
     const price = (r.travelClasses || []).map(c => c.price && c.price.amount).filter(x => x > 0);
     const p = price.length ? Math.min(...price) : null;
     const old = seen.get(sig);
@@ -126,9 +126,15 @@ export async function last(q) {
   const fl = q.get('fl'), tl = q.get('tl');
   if (!/^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(fl || '') || !/^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(tl || '')) throw new Error('Hibás koordináta.');
   const t = new Date(q.get('t') || Date.now());
-  const j = await tr('/v5/plan', { fromPlace: fl, toPlace: tl, time: t.toISOString(), numItineraries: '5', maxDirectTime: '3600' }, 60);
-  const lim = t.getTime() + 3 * 3600e3;
-  const its = (j.itineraries || []).filter(it => (it.legs || []).some(l => l.mode !== 'WALK') && Date.parse(it.startTime) < lim).slice(0, 4).map(it => ({
+  const arr = q.get('arr') === '1';
+  const p = { fromPlace: fl, toPlace: tl, time: t.toISOString(), numItineraries: '5', maxDirectTime: '3600' };
+  if (arr) p.arriveBy = 'true';
+  const j = await tr('/v5/plan', p, 60);
+  const lim = t.getTime() + 3 * 3600e3, now = Date.now() - 120e3;
+  let list = (j.itineraries || []).filter(it => (it.legs || []).some(l => l.mode !== 'WALK'));
+  if (arr) list = list.filter(it => Date.parse(it.endTime) <= t.getTime() + 60e3 && Date.parse(it.startTime) >= now).sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime)).slice(0, 3).reverse();
+  else list = list.filter(it => Date.parse(it.startTime) < lim);
+  const its = list.slice(0, 4).map(it => ({
     dep: it.startTime, arr: it.endTime, dur: Math.round(it.duration / 60), transfers: it.transfers || 0,
     legs: (it.legs || []).map(tleg)
   }));
