@@ -119,7 +119,7 @@ function tleg(l) {
     dep: l.startTime, arr: l.endTime, sdep: l.scheduledStartTime || null,
     line: l.routeShortName || null, head: l.headsign || null,
     color: l.routeColor || null, text: l.routeTextColor || null,
-    rt: !!l.realTime, dur: Math.round((l.duration || 0) / 60), dist: Math.round(l.distance || 0)
+    rt: !!l.realTime, stops: (l.intermediateStops || []).map(x => x.name), track: (l.from && l.from.track) || null, dur: Math.round((l.duration || 0) / 60), dist: Math.round(l.distance || 0)
   };
 }
 export async function last(q) {

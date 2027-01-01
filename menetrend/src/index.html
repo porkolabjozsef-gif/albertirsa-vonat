@@ -88,6 +88,12 @@ button,input,select{font:inherit;color:inherit}
 .bolt{background:#34D186;color:#0b2a1a}.bolt .ic{background:#0b2a1a;color:#34D186}
 .uber{background:#000;color:#fff}.uber .ic{background:#fff;color:#000}
 .loc{background:var(--soft);color:var(--ink);border:1px solid var(--line)}.loc .ic{background:#FFC24D;color:#1b2430}
+.wk{font-size:14px;color:var(--mut);margin-top:6px}
+.tl{margin-top:8px;border-left:4px solid var(--line);padding:2px 0 2px 10px}
+.tlh{font-size:15px;font-weight:700;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tlr{font-size:14.5px;margin-top:3px}.tlr b{font-variant-numeric:tabular-nums;display:inline-block;min-width:44px}
+.tlr.off strong{color:var(--acc)}
+.tl details{font-size:13.5px;color:var(--mut);margin-top:3px}.tl summary{cursor:pointer}.tl ol{margin:4px 0 0;padding-left:22px}
 .foot{margin-top:22px;font-size:12.5px;color:var(--mut);line-height:1.5}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#16202a;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:50}
 .toast.on{opacity:1}
@@ -229,6 +235,13 @@ const CITY={bp:[47.4979,19.0402,22],mis:[48.1035,20.7784,12],deb:[47.5316,21.627
 const UBER=['bp','mis','deb','sze','pec','kec'],BOLT=['bp','deb','pec','nyh','mis','sze','sop','sio','eger','kec','vp','szh','bfu','alm'];
 const covered=(list,lat,lon)=>list.some(k=>{const c=CITY[k];return km(c[0],c[1],lat,lon)<=c[2]});
 const MODE={WALK:'🚶',BUS:'🚌',COACH:'🚌',TRAM:'🚋',SUBWAY:'Ⓜ',RAIL:'🚆',REGIONAL_RAIL:'🚆',SUBURBAN:'🚆',LONG_DISTANCE:'🚆',FERRY:'⛴',TROLLEYBUS:'🚎',FUNICULAR:'🚠'};
+function legRow(l,k,all){
+ if(l.mode==='WALK'){if(l.dur<1)return'';const nx=all[k+1];const tgt=nx?esc(nx.from)+' megállóig':'a célig';return'<div class="wk">🚶 '+l.dur+' perc gyalog'+(l.dist?' ('+l.dist+' m)':'')+' '+tgt+'</div>'}
+ const n=l.stops.length+1;
+ return'<div class="tl"><div class="tlh">'+(MODE[l.mode]||'🚍')+' <span class="cat" style="background:'+col(l.color,'#2F4F6F')+';color:'+col(l.text,'#fff')+'">'+esc(l.line||(/RAIL|LONG/.test(l.mode)?'vonat':'járat'))+'</span>'+(l.head?' <span>'+esc(l.head)+' felé</span>':'')+(l.rt?' <span class="pill ok">élő</span>':'')+'</div>'
+ +'<div class="tlr"><b>'+hm(l.dep)+'</b> Felszállás: '+esc(l.from)+(l.track?' ('+esc(l.track)+')':'')+'</div>'
+ +'<div class="tlr off"><b>'+hm(l.arr)+'</b> Leszállás: <strong>'+esc(l.to)+'</strong></div>'
+ +'<details><summary>'+n+' megállót utazol, '+l.dur+' perc</summary><ol>'+l.stops.map(x=>'<li>'+esc(x)+'</li>').join('')+'<li><strong>'+esc(l.to)+'</strong></li></ol></details></div>'}
 async function lastMile(){const o=$('opts');o.innerHTML='<p class="msg">Keresés…</p>';
  const st=await stationCoord();if(!st){o.innerHTML='<p class="msg err">Nem találom az állomás helyét.</p>';return}
  const t=new Date(Date.parse(arrivalTime())+3*60000).toISOString();
@@ -236,7 +249,7 @@ async function lastMile(){const o=$('opts');o.innerHTML='<p class="msg">Keresés
  try{tj=await api('/api/last?fl='+st.lat+','+st.lon+'&tl='+ADDR.lat+','+ADDR.lon+'&t='+encodeURIComponent(t))}catch(e){}
  const dist=km(st.lat,st.lon,ADDR.lat,ADDR.lon);
  html+='<h3>Helyi közlekedés</h3>';
- if(tj&&tj.its.length){html+=tj.its.map(it=>'<div class="it"><div class="h"><span>'+hm(it.dep)+' → '+hm(it.arr)+'</span><span>'+durS(it.dur)+'</span></div><div class="s">'+it.legs.map(l=>l.mode==='WALK'?(l.dur>0?'🚶 '+l.dur+' p':''):(MODE[l.mode]||'🚍')+' <span class="cat" style="background:'+col(l.color,'#2F4F6F')+';color:'+col(l.text,'#fff')+'">'+esc(l.line||(l.head?'':'járat'))+'</span> '+esc(l.from)+(l.head?' → '+esc(l.head):'')+(l.rt?' <span class="pill ok">élő</span>':'')).filter(Boolean).join(' › ')+'</div></div>').join('')}
+ if(tj&&tj.its.length){html+=tj.its.map(it=>'<div class="it"><div class="h"><span>'+hm(it.dep)+' → '+hm(it.arr)+'</span><span>'+durS(it.dur)+(it.transfers?' · '+it.transfers+' átszállás':'')+'</span></div>'+it.legs.map((l,k)=>legRow(l,k,it.legs)).join('')+'</div>').join('')}
  else html+='<p class="msg" style="margin:4px 0">Az érkezés után 3 órán belül nincs helyi járat erre a címre.</p>';
  if(tj&&tj.walk&&tj.walk.dur<=45)html+='<div class="it"><div class="h"><span>🚶 Gyalog</span><span>'+durS(tj.walk.dur)+' · '+(tj.walk.dist/1000).toFixed(1).replace('.',',')+' km</span></div></div>';
  html+='<h3>Taxi</h3>';
