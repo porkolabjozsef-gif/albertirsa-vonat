@@ -98,6 +98,7 @@ button,input,select{font:inherit;color:inherit}
 .gmap{display:block;padding:10px 12px;border-radius:12px;border:1px dashed var(--line);color:var(--ink);text-decoration:none;font-size:15px}.gmap.hi{border:1px solid var(--acc);background:light-dark(#fff4e5,#2a1f0c);font-weight:700}
 .ends{grid-column:1/-1;font-size:13.5px;color:var(--mut)}.ends b{color:var(--ink);font-weight:500}
 .tsub{margin-left:6px!important}
+#modeG{max-width:100%;overflow-x:auto;scrollbar-width:none}#modeG button{white-space:nowrap}
 .foot{margin-top:22px;font-size:12.5px;color:var(--mut);line-height:1.5}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#16202a;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:50}
 .toast.on{opacity:1}
@@ -111,6 +112,7 @@ button,input,select{font:inherit;color:inherit}
  <div class="fld"><label for="fromI">Honnan</label><input id="fromI" autocomplete="off" placeholder="Település vagy megálló"><div class="sug" id="fromS"></div></div>
  <div class="fld to"><label for="toI">Hová</label><input id="toI" autocomplete="off" placeholder="Település vagy megálló"><div class="sug" id="toS"></div>
   <button class="swap" id="swap" aria-label="Irány felcserélése">⇅</button></div>
+ <div class="when" style="margin-bottom:8px"><div class="seg" role="group" aria-label="Közlekedési eszköz" id="modeG"><button data-m="all" aria-pressed="true">Vonat + busz</button><button data-m="rail" aria-pressed="false">🚆 Csak vonat</button><button data-m="bus" aria-pressed="false">🚌 Csak busz</button></div></div>
  <div class="when">
   <div class="seg" role="group" aria-label="Időpont típusa"><button id="mDep" aria-pressed="true">Indulás</button><button id="mArr" aria-pressed="false">Érkezés</button></div>
   <input type="datetime-local" id="dt" aria-label="Időpont"><button class="now" id="nowB">Most</button>
@@ -124,6 +126,7 @@ button,input,select{font:inherit;color:inherit}
 </div><div class="toast" id="toast" role="status"></div>
 <script>
 let ST=[];
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
@@ -140,13 +143,16 @@ function buildTowns(){const get=n=>{let T=TMAP.get(n);if(!T){T={n,town:1,bus:[],
  for(const T of TMAP.values()){const rail=T.alias||T.rail.find(r=>r.n===T.n)||null;let bus=null;
   for(const re of BUSPRI){bus=T.bus.find(b=>re.test(b.n));if(bus)break}
   if(!bus&&!rail)bus=T.bus[0]||null;const main=rail||T.rail[0];
-  T.cands=[rail||(!bus&&main)||null,bus].filter(Boolean).map(x=>({c:x.c,n:x.n}));
+  T.cands=[rail||(!bus&&main)||null,bus].filter(Boolean).map(x=>({c:x.c,n:x.n,t:x.t}));
   const p=rail||main||bus;T.lat=p&&p.lat;T.lon=p&&p.lon;T.k=norm(T.n);T.c=T.cands[0]&&T.cands[0].c;
   T.sub=[T.rail.length||T.alias?'vasút':'',T.bus.length?'busz':''].filter(Boolean).join(' + ')}
  TOWNS=[...TMAP.values()].filter(T=>T.cands.length&&T.bus.length)}
-const codesOf=x=>x.town?x.cands:[{c:x.c,n:x.n}];
+let MODEF=store.get('mt-mode','all');
+const codesOf=x=>{if(!x.town)return[{c:x.c,n:x.n}];const want=MODEF==='rail'?0:MODEF==='bus'?1:-1;const f=x.cands.filter(c=>want<0||c.t===want);return f.length?f:x.cands};
+const modeOk=r=>MODEF==='rail'?!r.legs.some(l=>isBus(l)):MODEF==='bus'?!r.legs.some(l=>l.type==='train'&&!isBus(l)):true;
+function drawMode(){document.querySelectorAll('#modeG button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===MODEF))}
+document.querySelectorAll('#modeG button').forEach(b=>b.onclick=()=>{MODEF=b.dataset.m;store.set('mt-mode',MODEF);drawMode();if(Q&&!CHOSEN)run()});drawMode();
 const plain=T=>T.town?{n:T.n,town:1,cands:T.cands,lat:T.lat,lon:T.lon,c:T.c}:T;
-const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const fmt=new Intl.DateTimeFormat('hu-HU',{timeZone:'Europe/Budapest',hour:'2-digit',minute:'2-digit'});
 const hm=t=>t?fmt.format(new Date(t)):'';
 const dmin=(a,b)=>a&&b?Math.round((Date.parse(b)-Date.parse(a))/60000):0;
@@ -176,7 +182,7 @@ if(FROM)$('fromI').value=FROM.n;if(TO)$('toI').value=TO.n;
 $('swap').onclick=()=>{[FROM,TO]=[TO,FROM];$('fromI').value=FROM?FROM.n:'';$('toI').value=TO?TO.n:'';store.set('mt-from',FROM);store.set('mt-to',TO);drawNear()};
 let NEAR=[];
 function drawNear(){const b=$('near');
- b.innerHTML=(NEAR.length?'':'<button class="loc" id="locB">📍 Közeli állomások keresése</button>')+NEAR.map((s,i)=>'<button data-i="'+i+'" aria-pressed="'+(!!FROM&&FROM.n===s.n&&!!FROM.town===!!s.town)+'">'+ico(s)+' '+esc(s.n)+(s.town?'':' · '+(s.d<1?Math.round(s.d*1000)+' m':s.d.toFixed(1).replace('.',',')+' km'))+'</button>').join('');
+ b.innerHTML=(NEAR.length?'':'<button class="loc" id="locB">📍 Közeli helyek keresése</button>')+NEAR.map((s,i)=>'<button data-i="'+i+'" aria-pressed="'+(!!FROM&&FROM.n===s.n&&!!FROM.town===!!s.town)+'">'+ico(s)+' '+esc(s.n)+(s.town?'':' · '+(s.d<1?Math.round(s.d*1000)+' m':s.d.toFixed(1).replace('.',',')+' km'))+'</button>').join('');
  const l=$('locB');if(l)l.onclick=locate;
  b.querySelectorAll('button[data-i]').forEach(x=>x.onclick=()=>{FROM=NEAR[+x.dataset.i];store.set('mt-from',FROM);$('fromI').value=FROM.n;drawNear()})}
 function locate(cb){if(!navigator.geolocation){toast('A helymeghatározás nem érhető el');return}
@@ -228,12 +234,12 @@ async function multiPlan(F,T,t,arr){const combos=[];for(const a of codesOf(F))fo
  for(const r of all){const k=r.dep+'|'+r.arr+'|'+r.legs.filter(l=>l.type==='train'&&!isBus(l)).map(l=>l.num).join(',');const o=seen.get(k);if(!o||r.transfers<o.transfers||(r.price&&o.price&&r.price<o.price&&r.transfers===o.transfers))seen.set(k,r)}
  all=[...seen.values()];const P=x=>Date.parse(x);
  if(combos.length>1)all=all.filter(r=>!all.some(s=>s!==r&&P(s.dep)>=P(r.dep)&&P(s.arr)<=P(r.arr)&&(P(s.dep)>P(r.dep)||P(s.arr)<P(r.arr)||s.transfers<r.transfers)));
- return all.sort((a,b)=>P(a.dep)-P(b.dep)||P(a.arr)-P(b.arr))}
+ return all.filter(modeOk).sort((a,b)=>P(a.dep)-P(b.dep)||P(a.arr)-P(b.arr))}
 async function run(){if(!FROM||!TO){$('msg').className='msg err';$('msg').textContent='Válaszd ki az indulási helyet és a célt a listából.';return}
  const t=new Date($('dt').value||Date.now());Q={from:FROM,to:TO,t:t.toISOString(),arr:ARR};
  $('go').disabled=true;$('msg').className='msg';$('msg').textContent='Keresés…';$('list').innerHTML='';$('cont').innerHTML='';SEL=null;CHOSEN=null;clearInterval(timer);
  try{const j=await multiPlan(FROM,TO,Q.t,ARR);
-  ROUTES=j;$('msg').textContent=ROUTES.length?FROM.n+' → '+TO.n+' · '+ROUTES.length+' lehetőség':'Erre az időpontra nem találtunk járatot.';drawRoutes()}
+  ROUTES=j;$('msg').textContent=ROUTES.length?FROM.n+' → '+TO.n+' · '+ROUTES.length+' lehetőség':(MODEF==='rail'?'Csak vonattal erre az időpontra nem találtunk utat. Próbáld a „Vonat + busz” beállítással.':MODEF==='bus'?'Csak busszal erre az időpontra nem találtunk utat. Próbáld a „Vonat + busz” beállítással.':'Erre az időpontra nem találtunk járatot.');drawRoutes()}
  catch(e){$('msg').className='msg err';
   if(/nem áll meg járat/.test(e.message)){const bad=/\{([^{]+?) \{/.exec(e.message);const who=[FROM,TO].find(x=>bad&&x&&x.n===bad[1].trim())||TO;const town=who.n.split(/[,(]/)[0].trim(),tk=norm(town);
    const alt=ST.filter(x=>x.t&&x.k.startsWith(tk+' ')).sort((a,b)=>(HUB.test(a.k)?0:1)-(HUB.test(b.k)?0:1)).slice(0,4);
