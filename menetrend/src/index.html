@@ -101,6 +101,10 @@ button,input,select{font:inherit;color:inherit}
 #modeG{max-width:100%;overflow-x:auto;scrollbar-width:none}#modeG button{white-space:nowrap}
 .fast{grid-column:1/-1;justify-self:start;background:#FFC24D;color:#1b2430;font-weight:800;font-size:13px;border-radius:999px;padding:2px 10px;margin-bottom:2px}
 .rt.isfast{border-color:#FFC24D}
+.tix{display:grid;gap:6px;margin-top:10px}
+.tixb{display:block;text-decoration:none;background:#FFC24D;color:#1b2430;font-weight:800;font-size:17px;border-radius:14px;padding:10px 14px}
+.tixb small{display:block;font-weight:400;font-size:13px}
+.tixa{font-size:14px;color:var(--mut);text-align:center;padding:4px}
 .foot{margin-top:22px;font-size:12.5px;color:var(--mut);line-height:1.5}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#16202a;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:50}
 .toast.on{opacity:1}
@@ -265,9 +269,15 @@ $('go').onclick=run;
 let CHOSEN=null,ADDR=null;
 function destStation(){const l=CHOSEN.legs[CHOSEN.legs.length-1];return{name:l.to,code:l.toCode}}
 function arrivalTime(){const l=CHOSEN.legs[CHOSEN.legs.length-1];return l.arrExp&&dmin(l.arr,l.arrExp)>0?l.arrExp:l.arr}
+const bpFmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Budapest',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+function ticketHTML(r){const f=r.legs.find(l=>l.fromCode)||r.legs[0],z=r.legs[r.legs.length-1];
+ const bt=bpFmt.format(new Date(f.dep)).replace(' ','T')+':00';
+ const u='https://jegy.mav.hu/#/?from_ticketing_stop_time_id='+f.fromCode+'&to_ticketing_stop_time_id='+z.toCode+'&boarding_time='+encodeURIComponent(bt);
+ return '<div class="tix"><a class="tixb" href="'+esc(u)+'" target="_blank" rel="noopener">🎫 Jegyvásárlás a jegy.mav.hu-n<small>'+esc(f.from)+' → '+esc(z.to)+', '+hm(f.dep)+' – a járatok már betöltve</small></a>'
+ +'<a class="tixa" href="intent://#Intent;package=hu.mav.emmapp;S.browser_fallback_url='+encodeURIComponent('https://play.google.com/store/apps/details?id=hu.mav.emmapp')+';end">vagy a MÁVPlusz appban</a></div>'}
 function choose(r){CHOSEN=r;ADDR=null;const d=destStation();
  $('list').innerHTML=routeHTML(r,0).replace('class="rt"','class="rt open"');
- $('list').querySelector('.pick').remove();$('list').querySelector('.rt>button').onclick=null;
+ $('list').querySelector('.pick').remove();$('list').querySelector('.rt>button').onclick=null;$('list').insertAdjacentHTML('beforeend',ticketHTML(r));
  $('msg').innerHTML='<span class="live"><i></i>Élő késésfigyelés</span> · <button class="now" style="color:inherit;border-color:var(--line);min-height:30px;padding:2px 10px" id="back">← vissza a listához</button>';
  $('back').onclick=()=>{CHOSEN=null;clearInterval(timer);$('cont').innerHTML='';$('msg').textContent=Q.from.n+' → '+Q.to.n+' · '+ROUTES.length+' lehetőség';drawRoutes()};
  $('cont').innerHTML='<section class="panel" id="fm"></section><section class="panel"><h2>Továbbutazol '+esc(d.name)+' állomásról?</h2><div class="sub" style="color:var(--mut)">Érkezés: '+hm(arrivalTime())+'. Ha megadod a címet, ahová tartasz, megkeressük a helyi járatokat vagy a taxit.</div><div class="yn"><button class="y" id="yes">Igen, tovább</button><button id="no">Nem, köszönöm</button></div><div id="more"></div></section>';
@@ -276,7 +286,7 @@ function choose(r){CHOSEN=r;ADDR=null;const d=destStation();
  clearInterval(timer);timer=setInterval(refresh,60000);window.scrollTo({top:0,behavior:'smooth'})}
 async function refresh(){if(!CHOSEN||document.hidden)return;if(Date.parse(CHOSEN.arr)<Date.now()-600000){clearInterval(timer);return}
  try{const j=await api('/api/plan?from='+(CHOSEN.pf||Q.from.c)+'&to='+(CHOSEN.pt||Q.to.c)+'&t='+encodeURIComponent(Q.t)+'&arr='+(Q.arr?1:0));
-  const s=sig(CHOSEN),n=j.routes.map(r=>trim(r,Q.from,Q.to)).find(r=>sig(r)===s);if(n){n.pf=CHOSEN.pf;n.pt=CHOSEN.pt;CHOSEN=n;const el=$('list');el.innerHTML=routeHTML(n,0).replace('class="rt"','class="rt open"');const p=el.querySelector('.pick');if(p)p.remove()}}catch(e){}}
+  const s=sig(CHOSEN),n=j.routes.map(r=>trim(r,Q.from,Q.to)).find(r=>sig(r)===s);if(n){n.pf=CHOSEN.pf;n.pt=CHOSEN.pt;CHOSEN=n;const el=$('list');el.innerHTML=routeHTML(n,0).replace('class="rt"','class="rt open"');const p=el.querySelector('.pick');if(p)p.remove();el.insertAdjacentHTML('beforeend',ticketHTML(n))}}catch(e){}}
 function askAddr(){$('yes').classList.remove('y');
  $('more').innerHTML='<div class="afld"><input id="addr" placeholder="Cím (pl. Fő utca 12.)" autocomplete="off" aria-label="Úti cél címe"><div class="sug" id="addrS"></div></div><div id="opts" class="opt"></div>';
  const inp=$('addr'),box=$('addrS');let items=[],tm=null,seq=0;
