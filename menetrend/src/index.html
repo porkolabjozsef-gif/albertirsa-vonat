@@ -233,7 +233,7 @@ const twOf=c=>{const x=CODE.get(c);return x&&x.tw?x.tw.n:null};
 // a településen belüli helyi ráhordást (pl. buszállomás → vasútállomás) levágjuk az út elejéről és végéről
 function trim(r,F,T){let L=r.legs.slice();const inT=(l,n)=>l.type==='transfer'||(twOf(l.fromCode)===n&&twOf(l.toCode)===n);
  if(F&&F.town)while(L.length>1&&inT(L[0],F.n))L.shift();
- if(T&&T.town)while(L.length>1&&inT(L[L.length-1],T.n))L.pop();
+ // a célnál nem vágunk: a település fő megállójáig (pl. buszállomás a központban) visszük az utat
  if(L.length===r.legs.length)return r;
  const f=L[0],z=L[L.length-1],tr=L.filter(l=>l.type==='train').length;
  return Object.assign({},r,{legs:L,dep:f.dep,depExp:f.depExp,arr:z.arr,arrExp:z.arrExp,dur:Math.round((Date.parse(z.arr)-Date.parse(f.dep))/60000),transfers:Math.max(0,tr-1)})}
